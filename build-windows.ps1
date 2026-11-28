@@ -8,12 +8,27 @@ function Require-Command([string]$name, [string]$hint) {
   }
 }
 
+function Ensure-Pnpm {
+  if (Get-Command "pnpm" -ErrorAction SilentlyContinue) { return }
+  Write-Host "pnpm não foi encontrado. Node.js/npm serão usados para instalá-lo automaticamente..." -ForegroundColor Yellow
+  Require-Command "node" "Instale o Node.js LTS em https://nodejs.org/ e abra um novo terminal"
+  Require-Command "npm" "O npm não foi encontrado no PATH. Reinstale o Node.js LTS e abra um novo terminal"
+  npm install --global pnpm@9
+  if ($LASTEXITCODE -ne 0) { throw "Não foi possível instalar pnpm usando npm" }
+  $env:Path = [System.Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' + [System.Environment]::GetEnvironmentVariable('Path', 'User')
+  if (-not (Get-Command "pnpm" -ErrorAction SilentlyContinue)) {
+    throw "pnpm foi instalado, mas ainda não está no PATH. Feche e abra o terminal novamente e execute build-windows.bat"
+  }
+}
+
 try {
   Write-Host "=== ImGui Studio Windows Builder ===" -ForegroundColor Cyan
   Write-Host "Pasta: $projectRoot"
   Write-Host ""
 
-  Require-Command "pnpm" "Instale Node.js LTS e depois execute: npm install --global pnpm"
+  Require-Command "node" "Instale o Node.js LTS em https://nodejs.org/ e abra um novo terminal"
+  Require-Command "npm" "O npm não foi encontrado no PATH. Reinstale o Node.js LTS e abra um novo terminal"
+  Ensure-Pnpm
   Require-Command "cmake" "Instale o CMake e marque 'Add CMake to PATH' no instalador"
   Require-Command "git" "Instale o Git for Windows"
 
