@@ -176,7 +176,8 @@ function parseImGui(content: string, file: string): Widget[] {
     const cleanLabel = rawLabel.replace(/\\n/g, ' ').replace(/\s+/g, ' ').trim();
     const label = cleanLabel.startsWith('##') ? `Color · ${cleanLabel.slice(2)}` : cleanLabel || (kind === 'window' ? 'Main window' : `${labelForKind(kind)} component`);
     if (found.some((item) => item.kind === kind && item.label === label)) return;
-    found.push({ id: `${kind}-${found.length}-${Math.random().toString(36).slice(2, 6)}`, kind, label: label.slice(0, 42), x: 0, y: 0, w: kind === 'window' ? 760 : kind === 'panel' ? 330 : kind === 'text' ? 190 : kind === 'slider' ? 250 : 164, h: kind === 'window' ? 448 : kind === 'panel' ? 320 : kind === 'text' ? 22 : 30, color: colors[kind], visible: true, file, sourceCall, sourceLine });
+    const accent = sourceCall === 'TextColored' ? '#68d979' : sourceCall.startsWith('ColorEdit') ? '#7e8792' : colors[kind];
+    found.push({ id: `${kind}-${found.length}-${Math.random().toString(36).slice(2, 6)}`, kind, label: label.slice(0, 42), x: 0, y: 0, w: kind === 'window' ? 820 : kind === 'panel' ? 330 : kind === 'text' ? 190 : kind === 'slider' ? 250 : 164, h: kind === 'window' ? 470 : kind === 'panel' ? 320 : kind === 'text' ? 22 : 30, color: accent, visible: true, file, sourceCall, sourceLine });
   };
   const callPattern = /(?:ImGui|Custom)::(BeginChild|Begin|Button|CheckBox|Checkbox|SliderFloat|SliderInt|SliderAngle|InputText\w*|InputFloat\w*|InputInt\w*|InputScalar\w*|ColorEdit[34]|Keybind|Combo|Selectable|TextColored|TextWrapped|TextUnformatted|Text|Tab|SeparatorText)\s*\(\s*(?:(?:xorstr)\s*\(\s*)?["']([^"']*)/g;
   for (const match of content.matchAll(callPattern)) {
@@ -188,7 +189,7 @@ function parseImGui(content: string, file: string): Widget[] {
   }
   if (found.length === 0) return [];
   const root = found.find((item) => item.kind === 'window');
-  if (root) { root.x = 24; root.y = 24; root.w = 760; root.h = 448; }
+  if (root) { root.x = 24; root.y = 24; root.w = 820; root.h = 470; }
   const panels = found.filter((item) => item.kind === 'panel');
   panels.forEach((panel, index) => { panel.x = 212 + (index % 2) * 260; panel.y = 82 + Math.floor(index / 2) * 155; panel.w = 240; panel.h = 132; });
   const tabNames = new Set(['Combat', 'Visuals', 'Local', 'Vehicles', 'World', 'Settings']);
@@ -300,11 +301,11 @@ function renderCanvas() {
   const zoom = state.zoom;
   const visibleWidgets = state.widgets.filter((widget) => widget.visible);
   return `<div class="canvas-shell ${state.showGrid ? 'show-grid' : ''}" style="--zoom:${zoom}">
-    <div class="canvas-ruler ruler-top"><span>0</span><span>100</span><span>200</span><span>300</span><span>400</span><span>500</span><span>600</span><span>700</span></div>
+    <div class="canvas-ruler ruler-top"><span>0</span><span>100</span><span>200</span><span>300</span><span>400</span><span>500</span><span>600</span><span>700</span><span>800</span></div>
     <div class="canvas-ruler ruler-left"><span>0</span><span>100</span><span>200</span><span>300</span><span>400</span></div>
-    <div class="artboard" data-artboard style="width:${760 * zoom}px;height:${500 * zoom}px">
-      <div class="artboard-inner" style="width:760px;height:500px;transform:scale(${zoom});transform-origin:top left">
-        <div class="artboard-header"><span class="traffic-dot dot-red"></span><span class="traffic-dot dot-yellow"></span><span class="traffic-dot dot-green"></span><span class="artboard-title">${esc(state.projectName)} · live preview</span><span class="artboard-metrics">${Math.round(760 * zoom)} × ${Math.round(500 * zoom)}</span></div>
+    <div class="artboard" data-artboard style="width:${860 * zoom}px;height:${520 * zoom}px">
+      <div class="artboard-inner" style="width:860px;height:520px;transform:scale(${zoom});transform-origin:top left">
+        <div class="artboard-header"><span class="artboard-title">${esc(state.projectName)} · native ImGui preview</span><span class="artboard-metrics">${Math.round(860 * zoom)} × ${Math.round(520 * zoom)}</span></div>
         ${visibleWidgets.map((widget) => renderWidget(widget)).join('')}
         ${state.imported && state.widgets.length === 0 ? '<div class="canvas-empty-state"><span class="empty-canvas-icon">⌁</span><strong>No ImGui widgets detected</strong><span>Try another source file or run Refresh after editing the project.</span></div>' : ''}
       </div>
@@ -316,6 +317,9 @@ function renderCanvas() {
 function renderWidget(widget: Widget) {
   const selected = widget.id === state.selectedId;
   const dim = `left:${widget.x}px;top:${widget.y}px;width:${widget.w}px;height:${widget.h}px;--accent:${widget.color}`;
+  const isTab = widget.sourceCall === 'Tab';
+  const isActiveTab = isTab && widget.label === 'Vehicles';
+  const isStatus = widget.sourceCall === 'TextColored';
   const content = widget.kind === 'window' ? `<span class="window-mark">⌘</span>${esc(widget.label)}<span class="widget-window-actions">— □ ×</span>`
     : widget.kind === 'panel' ? `<span class="panel-label">${esc(widget.label)}</span>`
       : widget.kind === 'button' ? `<span>${esc(widget.label)}</span>`
@@ -323,7 +327,7 @@ function renderWidget(widget: Widget) {
           : widget.kind === 'checkbox' ? `<span class="check-box">✓</span><span>${esc(widget.label)}</span>`
             : widget.kind === 'slider' ? `<span class="slider-label">${esc(widget.label)}</span><span class="slider-track"><span class="slider-fill"></span><span class="slider-thumb"></span></span>`
               : `<span>${esc(widget.label)}</span>`;
-  return `<div class="widget kind-${widget.kind} ${selected ? 'is-selected' : ''}" data-widget-id="${widget.id}" style="${dim}" tabindex="0"><span class="widget-type">${labelForKind(widget.kind)}</span>${content}${selected ? '<span class="resize-handle" data-resize="true"></span>' : ''}</div>`;
+  return `<div class="widget kind-${widget.kind} ${isTab ? 'is-tab' : ''} ${isActiveTab ? 'is-active-tab' : ''} ${isStatus ? 'is-status' : ''} ${selected ? 'is-selected' : ''}" data-widget-id="${widget.id}" style="${dim}" tabindex="0"><span class="widget-type">${labelForKind(widget.kind)}</span>${content}${selected ? '<span class="resize-handle" data-resize="true"></span>' : ''}</div>`;
 }
 
 function renderInspector() {
