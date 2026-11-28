@@ -73,7 +73,7 @@ try {
   if ($LASTEXITCODE -ne 0) { throw "electron-builder falhou com código $LASTEXITCODE" }
   Pop-Location
 
-  $installer = Join-Path $shell "release\ImGui-Studio-Setup-0.2.0.exe"
+  $installer = Join-Path $shell "release\ImGui-Studio-Setup-0.2.1.exe"
   if (-not (Test-Path $installer)) { throw "O instalador não foi encontrado em $installer" }
   Write-Host ""
   Write-Host "SUCESSO: $installer" -ForegroundColor Green

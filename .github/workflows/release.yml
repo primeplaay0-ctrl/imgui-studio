@@ -28,7 +28,15 @@ jobs:
 
       - name: Configure native DirectX preview
         shell: pwsh
-        run: cmake -S native-preview -B native-preview/build -G "Visual Studio 17 2022" -A x64
+        run: |
+          $help = (cmake --help | Out-String)
+          $generator = $null
+          foreach ($candidate in @('Visual Studio 18 2026', 'Visual Studio 17 2022', 'Visual Studio 16 2019')) {
+            if ($help -match [regex]::Escape($candidate)) { $generator = $candidate; break }
+          }
+          if (-not $generator) { throw 'Nenhum gerador Visual Studio compatível foi encontrado no runner' }
+          Write-Host "Gerador detectado: $generator"
+          cmake -S native-preview -B native-preview/build -G $generator -A x64
 
       - name: Build native DirectX preview
         run: cmake --build native-preview/build --config Release
