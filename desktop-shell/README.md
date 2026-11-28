@@ -12,6 +12,6 @@ Na máquina Windows, a forma recomendada é abrir o PowerShell na raiz do projet
 
 O arquivo `.bat` mantém a janela aberta e mostra o erro caso alguma dependência esteja faltando. Também é possível executar `.\build-windows.ps1` diretamente no PowerShell.
 
-O instalador será criado em `desktop-shell/release/ImGui-Studio-Setup-0.2.2.exe`.
+O instalador será criado em `desktop-shell/release/ImGui-Studio-Setup-0.2.3.exe`.
 
 O shell desativa Node integration e mantém o editor isolado. O preview é um processo separado e seguro: não injeta, não faz hook e não acessa memória de outro processo.

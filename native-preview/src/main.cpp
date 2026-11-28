@@ -132,8 +132,8 @@ int APIENTRY WinMain(HINSTANCE instance, HINSTANCE, LPSTR, int) {
     WNDCLASSEXW wc{ sizeof(WNDCLASSEXW), CS_CLASSDC, WndProc, 0, 0, instance, nullptr, nullptr, nullptr, nullptr, L"ImGuiStudioNativePreview", nullptr };
     RegisterClassExW(&wc);
     const HWND parent = ParseParentWindow();
-    const DWORD style = parent ? (WS_CHILD | WS_VISIBLE | WS_CLIPSIBLINGS | WS_CLIPCHILDREN) : WS_OVERLAPPEDWINDOW;
-    HWND hwnd = CreateWindowW(wc.lpszClassName, L"ImGui Studio — Native Preview", style, parent ? 270 : 100, parent ? 92 : 100, parent ? 900 : 1180, parent ? 700 : 760, parent, nullptr, wc.hInstance, nullptr);
+    const DWORD windowStyle = parent ? (WS_CHILD | WS_VISIBLE | WS_CLIPSIBLINGS | WS_CLIPCHILDREN) : WS_OVERLAPPEDWINDOW;
+    HWND hwnd = CreateWindowW(wc.lpszClassName, L"ImGui Studio — Native Preview", windowStyle, parent ? 270 : 100, parent ? 92 : 100, parent ? 900 : 1180, parent ? 700 : 760, parent, nullptr, wc.hInstance, nullptr);
     if (!hwnd) { UnregisterClassW(wc.lpszClassName, wc.hInstance); return 1; }
     if (!CreateDeviceD3D(hwnd)) { CleanupDeviceD3D(); UnregisterClassW(wc.lpszClassName, wc.hInstance); return 1; }
     ShowWindow(hwnd, SW_SHOWDEFAULT);
