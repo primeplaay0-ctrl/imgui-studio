@@ -38,11 +38,20 @@ try {
   Write-Host "[3/7] Configurando o preview DirectX 11..." -ForegroundColor Yellow
   $generator = Get-VisualStudioGenerator
   Write-Host "Gerador detectado: $generator" -ForegroundColor Cyan
-  cmake -S native-preview -B native-preview/build -G $generator -A x64
+  $nativeBuild = Join-Path $projectRoot "native-preview\build"
+  $cacheFile = Join-Path $nativeBuild "CMakeCache.txt"
+  if (Test-Path $cacheFile) {
+    $cachedGenerator = Select-String -Path $cacheFile -Pattern '^CMAKE_GENERATOR:INTERNAL=(.*)$' | Select-Object -First 1
+    if ($cachedGenerator -and $cachedGenerator.Matches.Groups[1].Value -ne $generator) {
+      Write-Host "Cache CMake antigo detectado ($($cachedGenerator.Matches.Groups[1].Value)); limpando..." -ForegroundColor Yellow
+      Remove-Item $nativeBuild -Recurse -Force
+    }
+  }
+  cmake -S native-preview -B $nativeBuild -G $generator -A x64
   if ($LASTEXITCODE -ne 0) { throw "CMake não conseguiu configurar o Visual Studio detectado ou o Windows SDK" }
 
   Write-Host "[4/7] Compilando o preview nativo..." -ForegroundColor Yellow
-  cmake --build native-preview/build --config Release
+  cmake --build $nativeBuild --config Release
   if ($LASTEXITCODE -ne 0) { throw "A compilação C++ DirectX falhou. Veja o erro acima" }
 
   $preview = Join-Path $projectRoot "native-preview\build\Release\imgui-studio-preview.exe"
