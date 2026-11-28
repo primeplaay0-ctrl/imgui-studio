@@ -11,7 +11,23 @@ function setupCompleteUpdates() {
   if (!app.isPackaged) return;
   autoUpdater.autoDownload = true;
   autoUpdater.autoInstallOnAppQuit = true;
+  const updateLog = (message) => {
+    try { fs.appendFileSync(path.join(app.getPath('userData'), 'update.log'), `${new Date().toISOString()} ${message}\n`); } catch (_) {}
+  };
+  autoUpdater.on('checking-for-update', () => updateLog('Verificando GitHub Releases'));
+  autoUpdater.on('update-available', (info) => {
+    updateLog(`Atualização encontrada: ${info.version}`);
+    dialog.showMessageBox({
+      type: 'info',
+      title: 'Atualização encontrada',
+      message: `ImGui Studio ${info.version} está disponível.`,
+      detail: 'O instalador completo será baixado em segundo plano. Você pode continuar usando o editor.',
+      buttons: ['Baixar atualização']
+    }).catch(() => {});
+  });
+  autoUpdater.on('update-not-available', (info) => updateLog(`Já está atualizado: ${info.version}`));
   autoUpdater.on('update-downloaded', () => {
+    updateLog('Atualização baixada e pronta para instalar');
     dialog.showMessageBox({
       type: 'info',
       title: 'ImGui Studio atualizado',
@@ -23,7 +39,12 @@ function setupCompleteUpdates() {
       if (response === 0) autoUpdater.quitAndInstall(false, true);
     }).catch(() => {});
   });
-  setTimeout(() => autoUpdater.checkForUpdates().catch(() => {}), 4000);
+  autoUpdater.on('error', (error) => {
+    const message = error instanceof Error ? error.message : String(error);
+    updateLog(`Erro: ${message}`);
+    dialog.showErrorBox('Atualização do ImGui Studio', `Não foi possível verificar a atualização no GitHub.\n\n${message}`);
+  });
+  setTimeout(() => autoUpdater.checkForUpdates().catch((error) => updateLog(`Falha na verificação: ${error.message || error}`)), 4000);
 }
 
 function startNativePreview(window) {
