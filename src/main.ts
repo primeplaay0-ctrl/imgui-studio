@@ -44,6 +44,7 @@ type AppState = {
   zoom: number;
   showGrid: boolean;
   snap: boolean;
+  leftView: 'files' | 'layers';
 };
 
 const colors: Record<WidgetKind, string> = {
@@ -93,6 +94,7 @@ const state: AppState = {
   zoom: 1,
   showGrid: true,
   snap: true,
+  leftView: 'layers',
 };
 
 const app = document.querySelector<HTMLDivElement>('#app')!;
@@ -297,6 +299,12 @@ function renderFileTree() {
   </button>`).join('');
 }
 
+function renderLayerTree() {
+  return state.widgets.slice().reverse().map((widget) => `<button class="layer-row ${widget.id === state.selectedId ? 'is-active' : ''}" data-layer-id="${widget.id}" title="${esc(widget.label)}">
+    <span class="layer-icon layer-${widget.kind}">${icon(widget.kind === 'window' ? 'square' : widget.kind === 'panel' ? 'layout-panel-top' : widget.kind === 'text' ? 'type' : widget.kind === 'button' ? 'mouse-pointer-2' : widget.kind === 'checkbox' ? 'check-square-2' : widget.kind === 'slider' ? 'sliders-horizontal' : 'form-input', 13)}</span><span class="layer-label">${esc(widget.label)}</span><span class="layer-source">${widget.sourceLine ? `:${widget.sourceLine}` : ''}</span>${widget.visible ? '' : icon('eye-off', 12)}
+  </button>`).join('');
+}
+
 function renderCanvas() {
   const zoom = state.zoom;
   const visibleWidgets = state.widgets.filter((widget) => widget.visible);
@@ -346,9 +354,9 @@ function renderInspector() {
 function render() {
   const selected = widgetById();
   app.innerHTML = `<div class="app-shell">
-    <header class="topbar"><div class="brand"><div class="brand-mark">${icon('scan-line', 19)}</div><div><div class="brand-name">ImGui<span>Studio</span></div><div class="brand-subtitle">VISUAL UI EDITOR</div></div><span class="beta-pill">BETA</span></div><div class="topbar-center"><span class="project-path">${icon('folder-open', 14)} ${esc(state.projectName)}</span><span class="slash">/</span><span class="muted-path">${esc(state.activeFile || 'no file selected')}</span></div><div class="topbar-actions"><button class="icon-button ${state.history.length ? '' : 'is-muted'}" data-action="undo" title="Desfazer">${icon('undo-2', 16)}</button><button class="icon-button ${state.future.length ? '' : 'is-muted'}" data-action="redo" title="Refazer">${icon('redo-2', 16)}</button><span class="action-divider"></span><button class="ghost-button" data-action="save">${icon('save', 15)} Save</button><button class="primary-button" data-action="export">${icon('download', 15)} Export project</button></div></header>
+    <header class="topbar"><div class="brand"><div class="brand-mark">${icon('scan-line', 19)}</div><div><div class="brand-name">ImGui<span>Studio</span></div><div class="brand-subtitle">VISUAL UI EDITOR</div></div><span class="beta-pill">BETA</span></div><div class="topbar-center"><span class="project-path">${icon('folder-open', 14)} ${esc(state.projectName)}</span><span class="slash">/</span><span class="muted-path">${esc(state.activeFile || 'no file selected')}</span></div><div class="topbar-actions"><button class="icon-button ${state.history.length ? '' : 'is-muted'}" data-action="undo" title="Desfazer">${icon('undo-2', 16)}</button><button class="icon-button ${state.future.length ? '' : 'is-muted'}" data-action="redo" title="Refazer">${icon('redo-2', 16)}</button><span class="action-divider"></span><button class="ghost-button" data-action="save">${icon('save', 15)} Save</button><button class="ghost-button" data-action="export-cpp">${icon('code-2', 15)} Export C++</button><button class="primary-button" data-action="export">${icon('download', 15)} Export project</button></div></header>
     <main class="workspace">
-      <aside class="sidebar file-sidebar"><div class="sidebar-top"><div><span class="eyebrow">WORKSPACE</span><h1>Project explorer</h1></div><button class="icon-button" data-action="more" title="Mais opções">${icon('ellipsis', 16)}</button></div><div class="import-card"><div class="import-card-icon">${icon('package-open', 20)}</div><div><strong>${state.imported ? 'Project imported' : 'Import Dear ImGui'}</strong><span>${state.imported ? esc(state.sourceLabel) : 'ZIP or folder · local only'}</span></div><button class="import-trigger" data-action="import-menu">${icon('plus', 15)}</button></div><div class="tree-toolbar"><span>FILES <b>${state.files.filter((file) => file.kind !== 'folder').length}</b></span><button data-action="new-file" title="Novo arquivo">${icon('file-plus-2', 14)}</button></div><div class="file-tree">${renderFileTree()}</div><div class="sidebar-bottom"><div class="compile-status"><span class="status-led"></span><div><strong>Editor ready</strong><span>${state.notice}</span></div><button data-action="refresh" title="Atualizar análise">${icon('refresh-cw', 14)}</button></div><div class="storage-note">${icon('shield-check', 13)} Files stay in your browser</div></div></aside>
+      <aside class="sidebar file-sidebar"><div class="sidebar-top"><div><span class="eyebrow">WORKSPACE</span><h1>Project explorer</h1></div><button class="icon-button" data-action="more" title="Mais opções">${icon('ellipsis', 16)}</button></div><div class="import-card"><div class="import-card-icon">${icon('package-open', 20)}</div><div><strong>${state.imported ? 'Project imported' : 'Import Dear ImGui'}</strong><span>${state.imported ? esc(state.sourceLabel) : 'ZIP or folder · local only'}</span></div><button class="import-trigger" data-action="import-menu">${icon('plus', 15)}</button></div><div class="panel-switcher"><button class="${state.leftView === 'layers' ? 'is-active' : ''}" data-action="show-layers">${icon('layers-3', 13)} Layers <b>${state.widgets.length}</b></button><button class="${state.leftView === 'files' ? 'is-active' : ''}" data-action="show-files">${icon('folder-tree', 13)} Files <b>${state.files.filter((file) => file.kind !== 'folder').length}</b></button></div><div class="tree-toolbar"><span>${state.leftView === 'layers' ? 'LAYERS' : 'FILES'}</span><button data-action="${state.leftView === 'layers' ? 'refresh' : 'new-file'}" title="${state.leftView === 'layers' ? 'Reanalisar interface' : 'Novo arquivo'}">${icon(state.leftView === 'layers' ? 'refresh-cw' : 'file-plus-2', 14)}</button></div><div class="file-tree">${state.leftView === 'layers' ? renderLayerTree() : renderFileTree()}</div><div class="sidebar-bottom"><div class="compile-status"><span class="status-led"></span><div><strong>Editor ready</strong><span>${state.notice}</span></div><button data-action="refresh" title="Atualizar análise">${icon('refresh-cw', 14)}</button></div><div class="storage-note">${icon('shield-check', 13)} Files stay in your browser</div></div></aside>
       <section class="editor-area"><div class="editor-toolbar"><div class="breadcrumb"><span class="eyebrow">CANVAS</span><span class="crumb-dot">•</span><span>${esc(state.activeFile || 'main.cpp')}</span><span class="dirty-dot"></span></div><div class="canvas-tools"><button class="tool-button ${state.showGrid ? 'is-on' : ''}" data-action="grid">${icon('grid-2x2', 15)} Grid</button><button class="tool-button ${state.snap ? 'is-on' : ''}" data-action="snap">${icon('magnet', 15)} Snap</button><span class="tool-divider"></span><button class="icon-button" data-action="zoom-out" title="Diminuir zoom">${icon('minus', 15)}</button><span class="zoom-value">${Math.round(state.zoom * 100)}%</span><button class="icon-button" data-action="zoom-in" title="Aumentar zoom">${icon('plus', 15)}</button></div></div><div class="canvas-workspace">${renderCanvas()}</div><div class="editor-footer"><span>${icon('mouse-pointer-2', 13)} ${selected ? `Selected: <b>${esc(selected.label)}</b>` : 'Select an element'}</span><span><span class="live-dot"></span> AUTOSAVE ON</span></div></section>
       <aside class="sidebar inspector-sidebar"><div class="inspector-top"><span class="eyebrow">INSPECTOR</span><button class="icon-button" data-action="close-inspector" title="Fechar inspector">${icon('panel-right-close', 15)}</button></div>${renderInspector()}</aside>
     </main>
@@ -447,6 +455,8 @@ function bindEvents() {
       if (action === 'snap') { state.snap = !state.snap; render(); }
       if (action === 'zoom-in') { state.zoom = Math.min(1.2, Number((state.zoom + 0.1).toFixed(1))); render(); }
       if (action === 'zoom-out') { state.zoom = Math.max(0.7, Number((state.zoom - 0.1).toFixed(1))); render(); }
+      if (action === 'show-layers') { state.leftView = 'layers'; render(); }
+      if (action === 'show-files') { state.leftView = 'files'; render(); }
       if (action === 'delete') {
         const current = state.selectedId;
         commit(() => { state.widgets = state.widgets.filter((widget) => widget.id !== current); state.selectedId = state.widgets[0]?.id ?? ''; state.notice = 'Componente removido'; });
@@ -455,6 +465,7 @@ function bindEvents() {
       if (action === 'refresh') { analyzeCurrentProject(); state.notice = `${state.widgets.length} componentes encontrados após a análise`; render(); }
       if (action === 'focus-file') { document.querySelector(`[data-file="${CSS.escape(widgetById()?.file ?? '')}"]`)?.scrollIntoView({ block: 'center' }); }
       if (action === 'export') exportProject();
+      if (action === 'export-cpp') exportCpp();
       if (action === 'close-inspector') { state.selectedId = ''; render(); }
       if (action === 'more' || action === 'new-file') { state.notice = action === 'new-file' ? 'Novo arquivo será criado no próximo export' : 'Workspace options'; render(); }
       event.stopPropagation();
@@ -476,6 +487,62 @@ function bindEvents() {
       render();
     });
   });
+  document.querySelectorAll<HTMLElement>('[data-layer-id]').forEach((element) => {
+    element.addEventListener('click', () => {
+      state.selectedId = element.dataset.layerId ?? '';
+      state.notice = 'Layer selecionada';
+      render();
+    });
+  });
+}
+
+function cppString(value: string) {
+  return value.replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/\r?\n/g, '\\n');
+}
+
+function cppId(value: string) {
+  const id = value.replace(/[^a-zA-Z0-9_]/g, '_');
+  return /^[0-9]/.test(id) ? `item_${id}` : id || 'item';
+}
+
+function exportCpp() {
+  const visible = state.widgets.filter((widget) => widget.visible);
+  const root = visible.find((widget) => widget.kind === 'window');
+  const tabs = visible.filter((widget) => widget.sourceCall === 'Tab');
+  const declarations = visible.filter((widget) => widget.kind === 'checkbox' || widget.kind === 'slider' || widget.kind === 'input').map((widget) => {
+    const id = cppId(widget.id);
+    if (widget.kind === 'checkbox') return `    static bool ${id} = false;`;
+    if (widget.sourceCall?.startsWith('ColorEdit')) return `    static float ${id}_color[4] = { 1.0f, 1.0f, 1.0f, 1.0f };`;
+    if (widget.kind === 'slider') return `    static float ${id} = 0.0f;`;
+    return `    static char ${id}_text[128] = {};`;
+  }).join('\n');
+  const lines: string[] = [];
+  for (const widget of visible) {
+    if (widget.kind === 'window') continue;
+    const id = cppId(widget.id);
+    const label = cppString(widget.label);
+    lines.push(`    // ImGui Studio: ${widget.file}:${widget.sourceLine ?? '—'} | ${widget.sourceCall ?? widget.kind}`);
+    lines.push(`    ImGui::SetCursorPos(ImVec2(${Math.round(widget.x)}.0f, ${Math.round(widget.y)}.0f));`);
+    if (widget.sourceCall === 'Tab') lines.push(`    ImGui::Selectable("${label}", false, 0, ImVec2(${Math.round(widget.w)}.0f, ${Math.round(widget.h)}.0f));`);
+    else if (widget.kind === 'panel') { lines.push(`    if (ImGui::BeginChild("${cppString(widget.id)}", ImVec2(${Math.round(widget.w)}.0f, ${Math.round(widget.h)}.0f), true)) {`); lines.push('        ImGui::TextUnformatted("Panel content");'); lines.push('    }'); lines.push('    ImGui::EndChild();'); }
+    else if (widget.kind === 'checkbox') lines.push(`    ImGui::Checkbox("${label}", &${id});`);
+    else if (widget.kind === 'slider') { lines.push(`    ImGui::TextUnformatted("${label}");`); lines.push(`    ImGui::SliderFloat("##${id}", &${id}, 0.0f, 1.0f);`); }
+    else if (widget.kind === 'input' && widget.sourceCall?.startsWith('ColorEdit')) lines.push(`    ImGui::ColorEdit4("${label}", ${id}_color, ImGuiColorEditFlags_AlphaBar);`);
+    else if (widget.kind === 'input') { lines.push(`    ImGui::SetNextItemWidth(${Math.round(widget.w)}.0f);`); lines.push(`    ImGui::InputText("${label}", ${id}_text, sizeof(${id}_text));`); }
+    else if (widget.kind === 'text') lines.push(`    ImGui::TextUnformatted("${label}");`);
+    else lines.push(`    ImGui::Button("${label}", ImVec2(${Math.round(widget.w)}.0f, ${Math.round(widget.h)}.0f));`);
+  }
+  const tabComment = tabs.length ? `// Layers detected: ${tabs.map((tab) => tab.label).join(', ')}` : '// No tab wrappers detected';
+  const code = `// Generated by ImGui Studio\n// Project: ${state.projectName}\n// This file is a generated visual layer. Copy RenderOverlay() into your existing render loop.\n#include "imgui.h"\n\nnamespace ImGuiStudio {\n\nvoid RenderOverlay()\n{\n${declarations || '    // No stateful widgets detected.'}\n\n    ImGui::SetNextWindowSize(ImVec2(850.0f, 500.0f), ImGuiCond_FirstUseEver);\n    if (!ImGui::Begin("${cppString(root?.label || 'Td7 - External')}", nullptr, ImGuiWindowFlags_NoCollapse))\n    {\n        ImGui::End();\n        return;\n    }\n\n    ${tabComment}\n${lines.join('\n')}\n\n    ImGui::End();\n}\n\n} // namespace ImGuiStudio\n`;
+  const blob = new Blob([code], { type: 'text/x-c++src;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement('a');
+  anchor.href = url;
+  anchor.download = `${state.projectName}-overlay.cpp`;
+  anchor.click();
+  URL.revokeObjectURL(url);
+  state.notice = 'C++ gerado a partir do layout';
+  render();
 }
 
 async function exportProject() {
