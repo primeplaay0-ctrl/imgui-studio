@@ -1,0 +1,24 @@
+{
+  "name": "imgui-studio-desktop",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Desktop shell for ImGui Studio",
+  "main": "main.cjs",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win nsis"
+  },
+  "devDependencies": {
+    "electron": "^33.2.1",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "com.imguistudio.desktop",
+    "productName": "ImGui Studio",
+    "directories": { "output": "release" },
+    "files": ["main.cjs", "../dist/**/*"],
+    "extraResources": [{ "from": "../native-preview/build/Release/imgui-studio-preview.exe", "to": "imgui-studio-preview.exe" }],
+    "win": { "target": "nsis", "artifactName": "ImGui-Studio-Setup-${version}.${ext}" },
+    "nsis": { "oneClick": false, "allowToChangeInstallationDirectory": true, "createDesktopShortcut": true }
+  }
+}
