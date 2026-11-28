@@ -16,6 +16,8 @@ type Widget = {
   color: string;
   visible: boolean;
   file: string;
+  sourceCall?: string;
+  sourceLine?: number;
 };
 
 type ProjectFile = {
@@ -154,20 +156,35 @@ function shouldAnalyzeFile(path: string) {
   return normalized.includes('/gui/') || normalized.includes('/customwidgets/') || normalized.endsWith('/main.cpp') || normalized.endsWith('/config.hpp');
 }
 
+function uiFilePriority(path: string) {
+  const normalized = path.toLowerCase().replace(/\\/g, '/');
+  if (normalized.endsWith('/gui.cpp')) return 0;
+  if (normalized.includes('/gui/pages/visuals')) return 1;
+  if (normalized.includes('/gui/pages/settings')) return 2;
+  if (normalized.includes('/gui/pages/combat')) return 3;
+  if (normalized.includes('/gui/pages/')) return 4;
+  return 5;
+}
+
+function prioritizeWidgets(widgets: Widget[]) {
+  return widgets.sort((a, b) => uiFilePriority(a.file) - uiFilePriority(b.file));
+}
+
 function parseImGui(content: string, file: string): Widget[] {
   const found: Widget[] = [];
-  const add = (kind: WidgetKind, rawLabel: string) => {
+  const add = (kind: WidgetKind, rawLabel: string, sourceCall: string, sourceLine: number) => {
     const cleanLabel = rawLabel.replace(/\\n/g, ' ').replace(/\s+/g, ' ').trim();
     const label = cleanLabel.startsWith('##') ? `Color · ${cleanLabel.slice(2)}` : cleanLabel || (kind === 'window' ? 'Main window' : `${labelForKind(kind)} component`);
     if (found.some((item) => item.kind === kind && item.label === label)) return;
-    found.push({ id: `${kind}-${found.length}-${Math.random().toString(36).slice(2, 6)}`, kind, label: label.slice(0, 42), x: 0, y: 0, w: kind === 'window' ? 760 : kind === 'panel' ? 330 : kind === 'text' ? 190 : kind === 'slider' ? 250 : 164, h: kind === 'window' ? 448 : kind === 'panel' ? 320 : kind === 'text' ? 22 : 30, color: colors[kind], visible: true, file });
+    found.push({ id: `${kind}-${found.length}-${Math.random().toString(36).slice(2, 6)}`, kind, label: label.slice(0, 42), x: 0, y: 0, w: kind === 'window' ? 760 : kind === 'panel' ? 330 : kind === 'text' ? 190 : kind === 'slider' ? 250 : 164, h: kind === 'window' ? 448 : kind === 'panel' ? 320 : kind === 'text' ? 22 : 30, color: colors[kind], visible: true, file, sourceCall, sourceLine });
   };
   const callPattern = /(?:ImGui|Custom)::(BeginChild|Begin|Button|CheckBox|Checkbox|SliderFloat|SliderInt|SliderAngle|InputText\w*|InputFloat\w*|InputInt\w*|InputScalar\w*|ColorEdit[34]|Keybind|Combo|Selectable|TextColored|TextWrapped|TextUnformatted|Text|Tab|SeparatorText)\s*\(\s*(?:(?:xorstr)\s*\(\s*)?["']([^"']*)/g;
   for (const match of content.matchAll(callPattern)) {
     const call = match[1];
     const label = match[2];
     const kind: WidgetKind = call === 'Begin' ? 'window' : call === 'BeginChild' ? 'panel' : call === 'CheckBox' || call === 'Checkbox' ? 'checkbox' : call.startsWith('Slider') ? 'slider' : call.startsWith('Input') || call === 'Keybind' || call === 'Combo' ? 'input' : call.startsWith('ColorEdit') ? 'input' : call.startsWith('Text') || call === 'SeparatorText' ? 'text' : 'button';
-    add(kind, label);
+    const sourceLine = content.slice(0, match.index ?? 0).split('\n').length;
+    add(kind, label, call, sourceLine);
   }
   if (found.length === 0) return [];
   const root = found.find((item) => item.kind === 'window');
@@ -178,7 +195,7 @@ function parseImGui(content: string, file: string): Widget[] {
   const tabs = found.filter((item) => item.kind === 'button' && tabNames.has(item.label));
   tabs.forEach((item, index) => { item.x = 48; item.y = 82 + index * 39; item.w = 132; item.h = 28; });
   const rest = found.filter((item) => item !== root && !panels.includes(item) && !tabs.includes(item));
-  rest.forEach((item, index) => { item.x = 232 + (index % 2) * 246; item.y = 104 + Math.floor(index / 2) * 43; });
+  rest.forEach((item, index) => { item.x = 224 + (index % 4) * 128; item.y = 104 + Math.floor(index / 4) * 36; });
   return found;
 }
 
@@ -187,7 +204,7 @@ function analyzeCurrentProject() {
   for (const file of state.files) {
     if ((file.kind === 'source' || file.kind === 'header') && file.content && shouldAnalyzeFile(file.path)) parsedWidgets.push(...parseImGui(file.content, file.path));
   }
-  state.widgets = parsedWidgets.slice(0, 38);
+  state.widgets = prioritizeWidgets(parsedWidgets).slice(0, 72);
   state.selectedId = state.widgets[0]?.id ?? '';
   state.history = [];
   state.future = [];
@@ -221,7 +238,7 @@ async function importZip(file: File) {
       for (let i = 1; i <= parts.length; i += 1) folders.add(parts.slice(0, i).join('/'));
     });
     state.files = [...Array.from(folders).map((path) => ({ path, kind: 'folder' as FileKind, size: 0 })), ...files].sort((a, b) => a.path.localeCompare(b.path));
-    state.widgets = parsedWidgets.slice(0, 38);
+    state.widgets = prioritizeWidgets(parsedWidgets).slice(0, 72);
     state.projectName = file.name.replace(/\.zip$/i, '') || 'imgui-project';
     state.sourceLabel = file.name;
     state.imported = true;
@@ -260,7 +277,7 @@ async function importFolder(fileList: FileList) {
     for (let i = 1; i <= parts.length; i += 1) folders.add(parts.slice(0, i).join('/'));
   });
   state.files = [...Array.from(folders).map((path) => ({ path, kind: 'folder' as FileKind, size: 0 })), ...files].sort((a, b) => a.path.localeCompare(b.path));
-  state.widgets = parsedWidgets.slice(0, 38);
+  state.widgets = prioritizeWidgets(parsedWidgets).slice(0, 72);
   state.projectName = root;
   state.sourceLabel = `${root}/`;
   state.imported = true;
@@ -314,11 +331,11 @@ function renderInspector() {
   if (!widget) return `<div class="inspector-empty"><div class="empty-icon">${icon('mouse-pointer-2', 20)}</div><strong>Select an element</strong><span>Choose a component on the canvas to inspect its properties.</span></div>`;
   return `<div class="inspector-scroll">
     <div class="inspector-heading"><div><span class="eyebrow">SELECTED ELEMENT</span><h2>${esc(widget.label)}</h2></div><button class="icon-button danger" data-action="delete" title="Remover componente">${icon('trash-2', 16)}</button></div>
-    <div class="type-badge"><span class="type-dot" style="background:${widget.color}"></span>${labelForKind(widget.kind)}<span class="type-source">${esc(widget.file.split('/').pop() || widget.file)}</span></div>
+    <div class="type-badge"><span class="type-dot" style="background:${widget.color}"></span>${labelForKind(widget.kind)}<span class="type-source">${esc(widget.file.split('/').pop() || widget.file)}${widget.sourceLine ? `:${widget.sourceLine}` : ''}</span></div>
     <section class="property-section"><div class="section-title">Content <span class="section-hint">TXT</span></div><label class="field"><span>Label / text</span><input data-prop="label" value="${esc(widget.label)}" /></label><label class="toggle-row"><span>Visible in preview</span><input type="checkbox" data-prop="visible" ${widget.visible ? 'checked' : ''}/><span class="toggle-switch"></span></label></section>
     <section class="property-section"><div class="section-title">Transform <span class="section-hint">PX</span></div><div class="field-grid"><label class="field"><span>X position</span><input type="number" data-prop="x" value="${Math.round(widget.x)}" /></label><label class="field"><span>Y position</span><input type="number" data-prop="y" value="${Math.round(widget.y)}" /></label><label class="field"><span>Width</span><input type="number" data-prop="w" value="${Math.round(widget.w)}" min="20" /></label><label class="field"><span>Height</span><input type="number" data-prop="h" value="${Math.round(widget.h)}" min="16" /></label></div></section>
     <section class="property-section"><div class="section-title">Style</div><label class="color-field"><span>Accent color</span><input type="color" data-prop="color" value="${widget.color}" /><code>${widget.color.toUpperCase()}</code></label><label class="field"><span>ImGui ID</span><input value="##${widget.id.replace(/[^a-z0-9]/gi, '-') }" readonly /></label></section>
-    <div class="property-footer"><span>${icon('file-code-2', 14)} ${esc(widget.file)}</span><button class="text-button" data-action="focus-file">Open source ${icon('arrow-up-right', 13)}</button></div>
+    <div class="property-footer"><span title="${esc(widget.sourceCall ? `${widget.sourceCall} · line ${widget.sourceLine ?? '—'}` : widget.file)}">${icon('file-code-2', 14)} ${esc(widget.sourceCall ? `${widget.sourceCall} · line ${widget.sourceLine ?? '—'}` : widget.file)}</span><button class="text-button" data-action="focus-file">Open source ${icon('arrow-up-right', 13)}</button></div>
   </div>`;
 }
 
