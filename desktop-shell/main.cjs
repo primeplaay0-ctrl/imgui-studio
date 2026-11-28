@@ -23,7 +23,9 @@ function createWindow() {
     backgroundColor: '#080b0e',
     webPreferences: { contextIsolation: true, nodeIntegration: false }
   });
-  window.loadFile(path.join(__dirname, '..', 'dist', 'index.html'));
+  const packagedEditor = path.join(__dirname, 'editor-dist', 'index.html');
+  const developmentEditor = path.join(__dirname, '..', 'dist', 'index.html');
+  window.loadFile(fs.existsSync(packagedEditor) ? packagedEditor : developmentEditor);
   startNativePreview();
 }
 

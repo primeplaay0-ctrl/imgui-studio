@@ -3,3 +3,7 @@ dist/
 .env
 .env.*
 !.env.example
+desktop-shell/editor-dist/
+desktop-shell/native-preview-preview.exe
+desktop-shell/release/
+native-preview/build/

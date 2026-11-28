@@ -2,17 +2,13 @@
 
 O shell desktop empacota o editor visual em Electron e inicia o preview nativo DirectX 11 quando o executável estiver presente.
 
-Na máquina Windows:
+Na máquina Windows, a forma recomendada é abrir o PowerShell na raiz do projeto e executar:
 
 ```powershell
-pnpm install
-pnpm run build
-cmake -S native-preview -B native-preview/build -G "Visual Studio 17 2022" -A x64
-cmake --build native-preview/build --config Release
-cd desktop-shell
-pnpm install
-pnpm run dist
+.\build-windows.bat
 ```
+
+O arquivo `.bat` mantém a janela aberta e mostra o erro caso alguma dependência esteja faltando. Também é possível executar `.uild-windows.ps1` diretamente no PowerShell.
 
 O instalador será criado em `desktop-shell/release/ImGui-Studio-Setup-0.1.0.exe`.
 

@@ -16,8 +16,8 @@
     "appId": "com.imguistudio.desktop",
     "productName": "ImGui Studio",
     "directories": { "output": "release" },
-    "files": ["main.cjs", "../dist/**/*"],
-    "extraResources": [{ "from": "../native-preview/build/Release/imgui-studio-preview.exe", "to": "imgui-studio-preview.exe" }],
+    "files": ["main.cjs", "editor-dist/**/*"],
+    "extraResources": [{ "from": "native-preview-preview.exe", "to": "imgui-studio-preview.exe" }],
     "win": { "target": "nsis", "artifactName": "ImGui-Studio-Setup-${version}.${ext}" },
     "nsis": { "oneClick": false, "allowToChangeInstallationDirectory": true, "createDesktopShortcut": true }
   }
