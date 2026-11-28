@@ -26,13 +26,14 @@ function setupCompleteUpdates() {
   setTimeout(() => autoUpdater.checkForUpdates().catch(() => {}), 4000);
 }
 
-function startNativePreview() {
+function startNativePreview(window) {
   const executable = app.isPackaged
     ? path.join(process.resourcesPath, 'imgui-studio-preview.exe')
     : path.join(__dirname, '..', 'native-preview', 'build', 'Release', 'imgui-studio-preview.exe');
   if (!fs.existsSync(executable)) return;
-  previewProcess = spawn(executable, [], { detached: true, stdio: 'ignore' });
-  previewProcess.unref();
+  const nativeHandle = window.getNativeWindowHandle();
+  const handleValue = nativeHandle.length >= 8 ? nativeHandle.readBigUInt64LE(0) : BigInt(nativeHandle.readUInt32LE(0));
+  previewProcess = spawn(executable, [`--parent-hwnd=0x${handleValue.toString(16)}`], { detached: false, stdio: 'ignore' });
 }
 
 function createWindow() {
@@ -58,7 +59,7 @@ function createWindow() {
     });
     window.loadURL(`${REMOTE_EDITOR_URL}?desktop=1`);
   }
-  startNativePreview();
+  startNativePreview(window);
 }
 
 app.whenReady().then(() => {

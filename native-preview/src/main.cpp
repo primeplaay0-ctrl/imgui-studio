@@ -1,7 +1,9 @@
 #include <windows.h>
+#include <shellapi.h>
 #include <d3d11.h>
 #include <tchar.h>
 #include <cstring>
+#include <cstdint>
 
 #include "imgui.h"
 #include "imgui_impl_dx11.h"
@@ -9,11 +11,30 @@
 
 #pragma comment(lib, "d3d11.lib")
 #pragma comment(lib, "dxgi.lib")
+#pragma comment(lib, "shell32.lib")
 
 static ID3D11Device* g_device = nullptr;
 static ID3D11DeviceContext* g_context = nullptr;
 static IDXGISwapChain* g_swap_chain = nullptr;
 static ID3D11RenderTargetView* g_render_target = nullptr;
+
+static HWND ParseParentWindow() {
+    int argc = 0;
+    LPWSTR* argv = CommandLineToArgvW(GetCommandLineW(), &argc);
+    HWND parent = nullptr;
+    if (argv) {
+        for (int i = 1; i < argc; ++i) {
+            const wchar_t prefix[] = L"--parent-hwnd=";
+            if (wcsncmp(argv[i], prefix, wcslen(prefix)) == 0) {
+                const auto value = wcstoull(argv[i] + wcslen(prefix), nullptr, 0);
+                parent = reinterpret_cast<HWND>(static_cast<uintptr_t>(value));
+                break;
+            }
+        }
+        LocalFree(argv);
+    }
+    return parent;
+}
 
 static void CreateRenderTarget() {
     ID3D11Texture2D* back_buffer = nullptr;
@@ -110,7 +131,10 @@ static void DrawOverlayPreview() {
 int APIENTRY WinMain(HINSTANCE instance, HINSTANCE, LPSTR, int) {
     WNDCLASSEXW wc{ sizeof(WNDCLASSEXW), CS_CLASSDC, WndProc, 0, 0, instance, nullptr, nullptr, nullptr, nullptr, L"ImGuiStudioNativePreview", nullptr };
     RegisterClassExW(&wc);
-    HWND hwnd = CreateWindowW(wc.lpszClassName, L"ImGui Studio — Native Preview", WS_OVERLAPPEDWINDOW, 100, 100, 1180, 760, nullptr, nullptr, wc.hInstance, nullptr);
+    const HWND parent = ParseParentWindow();
+    const DWORD style = parent ? (WS_CHILD | WS_VISIBLE | WS_CLIPSIBLINGS | WS_CLIPCHILDREN) : WS_OVERLAPPEDWINDOW;
+    HWND hwnd = CreateWindowW(wc.lpszClassName, L"ImGui Studio — Native Preview", style, parent ? 270 : 100, parent ? 92 : 100, parent ? 900 : 1180, parent ? 700 : 760, parent, nullptr, wc.hInstance, nullptr);
+    if (!hwnd) { UnregisterClassW(wc.lpszClassName, wc.hInstance); return 1; }
     if (!CreateDeviceD3D(hwnd)) { CleanupDeviceD3D(); UnregisterClassW(wc.lpszClassName, wc.hInstance); return 1; }
     ShowWindow(hwnd, SW_SHOWDEFAULT);
     UpdateWindow(hwnd);
