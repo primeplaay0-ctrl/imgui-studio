@@ -147,39 +147,45 @@ function widgetById(id = state.selectedId) {
   return state.widgets.find((widget) => widget.id === id);
 }
 
+function shouldAnalyzeFile(path: string) {
+  const normalized = path.toLowerCase().replace(/\\/g, '/');
+  if (normalized.includes('/x64/') || normalized.includes('/freetype/') || normalized.includes('/curl/')) return false;
+  if (normalized.includes('/includes/imgui/files/') || normalized.endsWith('/imgui.cpp') || normalized.endsWith('/imgui_demo.cpp') || normalized.endsWith('/imgui_widgets.cpp')) return false;
+  return normalized.includes('/gui/') || normalized.includes('/customwidgets/') || normalized.endsWith('/main.cpp') || normalized.endsWith('/config.hpp');
+}
+
 function parseImGui(content: string, file: string): Widget[] {
   const found: Widget[] = [];
-  const add = (kind: WidgetKind, label: string) => {
-    if (!label || found.some((item) => item.kind === kind && item.label === label)) return;
-    found.push({ id: `${kind}-${found.length}-${Math.random().toString(36).slice(2, 6)}`, kind, label: label.slice(0, 42), x: 0, y: 0, w: kind === 'window' ? 700 : kind === 'panel' ? 360 : kind === 'text' ? 190 : 150, h: kind === 'window' ? 430 : kind === 'panel' ? 280 : kind === 'text' ? 22 : 34, color: colors[kind], visible: true, file });
+  const add = (kind: WidgetKind, rawLabel: string) => {
+    const cleanLabel = rawLabel.replace(/\\n/g, ' ').replace(/\s+/g, ' ').trim();
+    const label = cleanLabel.startsWith('##') ? `Color · ${cleanLabel.slice(2)}` : cleanLabel || (kind === 'window' ? 'Main window' : `${labelForKind(kind)} component`);
+    if (found.some((item) => item.kind === kind && item.label === label)) return;
+    found.push({ id: `${kind}-${found.length}-${Math.random().toString(36).slice(2, 6)}`, kind, label: label.slice(0, 42), x: 0, y: 0, w: kind === 'window' ? 760 : kind === 'panel' ? 330 : kind === 'text' ? 190 : kind === 'slider' ? 250 : 164, h: kind === 'window' ? 448 : kind === 'panel' ? 320 : kind === 'text' ? 22 : 30, color: colors[kind], visible: true, file });
   };
-  const patterns: [WidgetKind, RegExp][] = [
-    ['window', /ImGui::Begin\s*\(\s*["']([^"']+)/g],
-    ['panel', /ImGui::BeginChild\s*\(\s*["']([^"']+)/g],
-    ['button', /ImGui::Button\s*\(\s*["']([^"']+)/g],
-    ['checkbox', /ImGui::Checkbox\s*\(\s*["']([^"']+)/g],
-    ['slider', /ImGui::Slider(?:Float|Int|Angle)\s*\(\s*["']([^"']+)/g],
-    ['input', /ImGui::Input(?:Text|Float|Int|Scalar)\s*\(\s*["']([^"']+)/g],
-    ['text', /ImGui::Text(?:Colored|Wrapped)?\s*\(\s*["']([^"']+)/g],
-  ];
-  for (const [kind, regex] of patterns) {
-    for (const match of content.matchAll(regex)) add(kind, match[1]);
+  const callPattern = /(?:ImGui|Custom)::(BeginChild|Begin|Button|CheckBox|Checkbox|SliderFloat|SliderInt|SliderAngle|InputText\w*|InputFloat\w*|InputInt\w*|InputScalar\w*|ColorEdit[34]|Keybind|Combo|Selectable|TextColored|TextWrapped|TextUnformatted|Text|Tab|SeparatorText)\s*\(\s*(?:(?:xorstr)\s*\(\s*)?["']([^"']*)/g;
+  for (const match of content.matchAll(callPattern)) {
+    const call = match[1];
+    const label = match[2];
+    const kind: WidgetKind = call === 'Begin' ? 'window' : call === 'BeginChild' ? 'panel' : call === 'CheckBox' || call === 'Checkbox' ? 'checkbox' : call.startsWith('Slider') ? 'slider' : call.startsWith('Input') || call === 'Keybind' || call === 'Combo' ? 'input' : call.startsWith('ColorEdit') ? 'input' : call.startsWith('Text') || call === 'SeparatorText' ? 'text' : 'button';
+    add(kind, label);
   }
   if (found.length === 0) return [];
-  const windows = found.filter((item) => item.kind === 'window');
-  const root = windows[0];
-  if (root) { root.x = 28; root.y = 24; root.w = 700; root.h = 448; }
+  const root = found.find((item) => item.kind === 'window');
+  if (root) { root.x = 24; root.y = 24; root.w = 760; root.h = 448; }
   const panels = found.filter((item) => item.kind === 'panel');
-  panels.forEach((panel, index) => { panel.x = 48 + index * 380; panel.y = 82; panel.w = 330; panel.h = 330; });
-  const rest = found.filter((item) => item !== root && !panels.includes(item));
-  rest.forEach((item, index) => { item.x = 76 + (index % 2) * 230; item.y = 120 + Math.floor(index / 2) * 54; });
+  panels.forEach((panel, index) => { panel.x = 212 + (index % 2) * 260; panel.y = 82 + Math.floor(index / 2) * 155; panel.w = 240; panel.h = 132; });
+  const tabNames = new Set(['Combat', 'Visuals', 'Local', 'Vehicles', 'World', 'Settings']);
+  const tabs = found.filter((item) => item.kind === 'button' && tabNames.has(item.label));
+  tabs.forEach((item, index) => { item.x = 48; item.y = 82 + index * 39; item.w = 132; item.h = 28; });
+  const rest = found.filter((item) => item !== root && !panels.includes(item) && !tabs.includes(item));
+  rest.forEach((item, index) => { item.x = 232 + (index % 2) * 246; item.y = 104 + Math.floor(index / 2) * 43; });
   return found;
 }
 
 function analyzeCurrentProject() {
   const parsedWidgets: Widget[] = [];
   for (const file of state.files) {
-    if ((file.kind === 'source' || file.kind === 'header') && file.content) parsedWidgets.push(...parseImGui(file.content, file.path));
+    if ((file.kind === 'source' || file.kind === 'header') && file.content && shouldAnalyzeFile(file.path)) parsedWidgets.push(...parseImGui(file.content, file.path));
   }
   state.widgets = parsedWidgets.slice(0, 38);
   state.selectedId = state.widgets[0]?.id ?? '';
@@ -201,7 +207,7 @@ async function importZip(file: File) {
       const kind: FileKind = ['cpp', 'cc', 'cxx', 'c'].includes(ext) ? 'source' : ['h', 'hpp', 'hh'].includes(ext) ? 'header' : ['png', 'jpg', 'jpeg', 'ttf', 'otf', 'svg'].includes(ext) ? 'asset' : 'other';
       const blob = await entry.async('blob');
       const item: ProjectFile = { path, kind, size: blob.size, data: blob };
-      if (kind === 'source' || kind === 'header') {
+      if ((kind === 'source' || kind === 'header') && shouldAnalyzeFile(path)) {
         const content = await entry.async('text');
         item.content = content;
         parsedWidgets.push(...parseImGui(content, path));
@@ -219,7 +225,7 @@ async function importZip(file: File) {
     state.projectName = file.name.replace(/\.zip$/i, '') || 'imgui-project';
     state.sourceLabel = file.name;
     state.imported = true;
-    state.activeFile = files.find((item) => item.kind === 'source')?.path ?? files[0]?.path ?? '';
+    state.activeFile = files.find((item) => (item.kind === 'source' || item.kind === 'header') && shouldAnalyzeFile(item.path))?.path ?? files[0]?.path ?? '';
     state.selectedId = state.widgets[0]?.id ?? '';
     state.history = [];
     state.future = [];
@@ -240,7 +246,7 @@ async function importFolder(fileList: FileList) {
     const ext = path.split('.').pop()?.toLowerCase() ?? '';
     const kind: FileKind = ['cpp', 'cc', 'cxx', 'c'].includes(ext) ? 'source' : ['h', 'hpp', 'hh'].includes(ext) ? 'header' : ['png', 'jpg', 'jpeg', 'ttf', 'otf', 'svg'].includes(ext) ? 'asset' : 'other';
     const item: ProjectFile = { path, kind, size: file.size, data: file };
-    if (kind === 'source' || kind === 'header') {
+    if ((kind === 'source' || kind === 'header') && shouldAnalyzeFile(path)) {
       item.content = await file.text();
       parsedWidgets.push(...parseImGui(item.content, path));
     }
@@ -258,7 +264,7 @@ async function importFolder(fileList: FileList) {
   state.projectName = root;
   state.sourceLabel = `${root}/`;
   state.imported = true;
-  state.activeFile = files.find((item) => item.kind === 'source')?.path ?? files[0]?.path ?? '';
+  state.activeFile = files.find((item) => (item.kind === 'source' || item.kind === 'header') && shouldAnalyzeFile(item.path))?.path ?? files[0]?.path ?? '';
   state.selectedId = state.widgets[0]?.id ?? '';
   state.history = [];
   state.future = [];
