@@ -2,9 +2,29 @@ const { app, BrowserWindow, dialog } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
 const { spawn } = require('node:child_process');
+const { autoUpdater } = require('electron-updater');
 
 let previewProcess;
 const REMOTE_EDITOR_URL = process.env.IMGUI_STUDIO_EDITOR_URL || 'https://imguistudio-bbvz3mgp.manus.space/';
+
+function setupCompleteUpdates() {
+  if (!app.isPackaged) return;
+  autoUpdater.autoDownload = true;
+  autoUpdater.autoInstallOnAppQuit = true;
+  autoUpdater.on('update-downloaded', () => {
+    dialog.showMessageBox({
+      type: 'info',
+      title: 'ImGui Studio atualizado',
+      message: 'Uma atualização completa foi baixada.',
+      detail: 'O editor, o Electron e o preview DirectX serão atualizados ao reiniciar.',
+      buttons: ['Reiniciar agora', 'Depois'],
+      defaultId: 0
+    }).then(({ response }) => {
+      if (response === 0) autoUpdater.quitAndInstall(false, true);
+    }).catch(() => {});
+  });
+  setTimeout(() => autoUpdater.checkForUpdates().catch(() => {}), 4000);
+}
 
 function startNativePreview() {
   const executable = app.isPackaged
@@ -41,7 +61,10 @@ function createWindow() {
   startNativePreview();
 }
 
-app.whenReady().then(createWindow);
+app.whenReady().then(() => {
+  createWindow();
+  setupCompleteUpdates();
+});
 app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });
 app.on('before-quit', () => { if (previewProcess && !previewProcess.killed) previewProcess.kill(); });
 

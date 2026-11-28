@@ -1,0 +1,49 @@
+name: Build and publish Windows release
+
+on:
+  push:
+    tags:
+      - 'v*.*.*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  windows-release:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Build editor web
+        run: |
+          npm install
+          npm run build
+
+      - name: Configure native DirectX preview
+        shell: pwsh
+        run: cmake -S native-preview -B native-preview/build -G "Visual Studio 17 2022" -A x64
+
+      - name: Build native DirectX preview
+        run: cmake --build native-preview/build --config Release
+
+      - name: Prepare desktop package
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force desktop-shell/editor-dist | Out-Null
+          Copy-Item dist/* desktop-shell/editor-dist -Recurse -Force
+          Copy-Item native-preview/build/Release/imgui-studio-preview.exe desktop-shell/native-preview-preview.exe -Force
+
+      - name: Build and publish installer
+        working-directory: desktop-shell
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          npm install
+          npm run dist -- --publish always
