@@ -2,7 +2,7 @@ import JSZip from 'jszip';
 import { createIcons, icons } from 'lucide';
 import './styles.css';
 
-type WidgetKind = 'window' | 'panel' | 'button' | 'text' | 'input' | 'checkbox' | 'slider';
+type WidgetKind = 'window' | 'panel' | 'button' | 'text' | 'input' | 'checkbox' | 'slider' | 'custom';
 type FileKind = 'folder' | 'source' | 'header' | 'asset' | 'other';
 
 type Widget = {
@@ -61,6 +61,7 @@ const colors: Record<WidgetKind, string> = {
   input: '#42d392',
   checkbox: '#db6dea',
   slider: '#ef657a',
+  custom: '#f0b35a',
 };
 
 const demoWidgets: Widget[] = [
@@ -120,7 +121,7 @@ document.body.append(zipInput, folderInput);
 const esc = (value: string) => value.replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' }[char] ?? char));
 const icon = (name: string, size = 16) => `<i data-lucide="${name}" width="${size}" height="${size}"></i>`;
 const formatBytes = (bytes: number) => bytes > 1024 * 1024 ? `${(bytes / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`;
-const labelForKind = (kind: WidgetKind) => ({ window: 'Window', panel: 'Child panel', button: 'Button', text: 'Text', input: 'Input', checkbox: 'Checkbox', slider: 'Slider' }[kind]);
+const labelForKind = (kind: WidgetKind) => ({ window: 'Window', panel: 'Child panel', button: 'Button', text: 'Text', input: 'Input', checkbox: 'Checkbox', slider: 'Slider', custom: 'Custom control' }[kind]);
 const fileIcon = (file: ProjectFile) => file.kind === 'folder' ? 'folder' : file.kind === 'source' ? 'file-code-2' : file.kind === 'header' ? 'file-cog' : file.kind === 'asset' ? 'image' : 'file-text';
 
 function syncNativeLayout() {
@@ -172,9 +173,10 @@ function widgetById(id = state.selectedId) {
 
 function shouldAnalyzeFile(path: string) {
   const normalized = path.toLowerCase().replace(/\\/g, '/');
-  if (normalized.includes('/x64/') || normalized.includes('/freetype/') || normalized.includes('/curl/')) return false;
+  if (normalized.includes('/x64/') || normalized.includes('/debug/') || normalized.includes('/release/') || normalized.includes('/build/') || normalized.includes('/.vs/')) return false;
+  if (normalized.includes('/freetype/') || normalized.includes('/curl/') || normalized.includes('/imgui/')) return false;
   if (normalized.includes('/includes/imgui/files/') || normalized.endsWith('/imgui.cpp') || normalized.endsWith('/imgui_demo.cpp') || normalized.endsWith('/imgui_widgets.cpp')) return false;
-  return normalized.includes('/gui/') || normalized.includes('/customwidgets/') || normalized.endsWith('/main.cpp') || normalized.endsWith('/config.hpp');
+  return true;
 }
 
 function uiFilePriority(path: string) {
@@ -193,31 +195,54 @@ function prioritizeWidgets(widgets: Widget[]) {
 
 function parseImGui(content: string, file: string): Widget[] {
   const found: Widget[] = [];
-  const add = (kind: WidgetKind, rawLabel: string, sourceCall: string, sourceLine: number) => {
-    const cleanLabel = rawLabel.replace(/\\n/g, ' ').replace(/\s+/g, ' ').trim();
-    const label = cleanLabel.startsWith('##') ? `Color · ${cleanLabel.slice(2)}` : cleanLabel || (kind === 'window' ? 'Main window' : `${labelForKind(kind)} component`);
-    if (found.some((item) => item.kind === kind && item.label === label)) return;
-    const accent = sourceCall === 'TextColored' ? '#68d979' : sourceCall.startsWith('ColorEdit') ? '#7e8792' : colors[kind];
-    found.push({ id: `${kind}-${found.length}-${Math.random().toString(36).slice(2, 6)}`, kind, label: label.slice(0, 42), x: 0, y: 0, w: kind === 'window' ? 820 : kind === 'panel' ? 330 : kind === 'text' ? 190 : kind === 'slider' ? 250 : 164, h: kind === 'window' ? 470 : kind === 'panel' ? 320 : kind === 'text' ? 22 : 30, color: accent, visible: true, file, sourceCall, sourceLine });
+  const cursor = { x: 24, y: 72, lineHeight: 34, sameLine: false };
+  const stack: string[] = [];
+  const ignored = new Set(['End', 'EndChild', 'PopStyleColor', 'PopStyleVar', 'PopFont', 'PushStyleColor', 'PushStyleVar', 'PushFont', 'SetCursorPos', 'SetCursorPosX', 'SetCursorPosY', 'SameLine', 'Spacing', 'Separator', 'Dummy', 'SetNextItemWidth']);
+  const cleanArg = (value: string) => value.replace(/\\n/g, ' ').replace(/\s+/g, ' ').trim();
+  const firstString = (args: string) => {
+    const direct = args.match(/(?:xorstr\s*\(\s*)?["']([^"']*)["']/);
+    return direct?.[1] ?? '';
   };
-  const callPattern = /(?:ImGui|Custom)::(BeginChild|Begin|Button|CheckBox|Checkbox|SliderFloat|SliderInt|SliderAngle|InputText\w*|InputFloat\w*|InputInt\w*|InputScalar\w*|ColorEdit[34]|Keybind|Combo|Selectable|TextColored|TextWrapped|TextUnformatted|Text|Tab|SeparatorText)\s*\(\s*(?:(?:xorstr)\s*\(\s*)?["']([^"']*)/g;
+  const classify = (call: string): WidgetKind => {
+    if (call === 'Begin' || call === 'BeginPopup' || call === 'BeginPopupModal') return 'window';
+    if (call.startsWith('BeginChild') || call === 'BeginGroup' || call === 'BeginTable' || call === 'BeginTabBar' || call === 'BeginTabItem') return 'panel';
+    if (call === 'CheckBox' || call === 'Checkbox' || call.startsWith('RadioButton')) return 'checkbox';
+    if (call.startsWith('Slider') || call.startsWith('Drag') || call.startsWith('InputScalarN')) return 'slider';
+    if (call.startsWith('Input') || call.startsWith('ColorEdit') || call.startsWith('ColorPicker') || call === 'Combo' || call === 'Keybind') return 'input';
+    if (call.startsWith('Text') || call === 'LabelText' || call === 'BulletText' || call === 'SeparatorText') return 'text';
+    if (call === 'BeginMenu' || call === 'MenuItem' || call === 'Selectable' || call === 'TabItemButton' || call === 'Tab') return 'button';
+    if (call === 'Button' || call.startsWith('SmallButton') || call.startsWith('ArrowButton') || call.startsWith('InvisibleButton')) return 'button';
+    return 'custom';
+  };
+  const add = (kind: WidgetKind, rawLabel: string, sourceCall: string, sourceLine: number, explicitX?: number, explicitY?: number) => {
+    const cleanLabel = cleanArg(rawLabel);
+    const label = cleanLabel.startsWith('##') ? `Color · ${cleanLabel.slice(2)}` : cleanLabel || `${sourceCall} component`;
+    const duplicate = found.find((item) => item.sourceCall === sourceCall && item.label === label && item.sourceLine === sourceLine);
+    if (duplicate) return duplicate;
+    const accent = sourceCall === 'TextColored' ? '#68d979' : sourceCall.startsWith('Color') ? '#7e8792' : colors[kind];
+    const item = { id: `${kind}-${found.length}-${Math.random().toString(36).slice(2, 6)}`, kind, label: label.slice(0, 64), x: explicitX ?? cursor.x, y: explicitY ?? cursor.y, w: kind === 'window' ? 820 : kind === 'panel' ? 330 : kind === 'text' ? 220 : kind === 'slider' ? 250 : 164, h: kind === 'window' ? 470 : kind === 'panel' ? 180 : kind === 'text' ? 22 : 30, color: accent, visible: true, file, sourceCall, sourceLine };
+    found.push(item);
+    if (kind !== 'window' && kind !== 'panel') cursor.y += item.h + (cursor.sameLine ? 0 : 6);
+    cursor.sameLine = false;
+    return item;
+  };
+  // Captures namespaced ImGui/Custom calls and any project wrapper with a UI-like name.
+  const callPattern = /(?:\b(?:ImGui|Custom|UI|Gui|Widgets?)::)?([A-Za-z_]\w*)\s*\(([^;{}()]*(?:\([^;{}()]*\)[^;{}()]*)*)\)/g;
   for (const match of content.matchAll(callPattern)) {
     const call = match[1];
-    const label = match[2];
-    const kind: WidgetKind = call === 'Begin' ? 'window' : call === 'BeginChild' ? 'panel' : call === 'CheckBox' || call === 'Checkbox' ? 'checkbox' : call.startsWith('Slider') ? 'slider' : call.startsWith('Input') || call === 'Keybind' || call === 'Combo' ? 'input' : call.startsWith('ColorEdit') ? 'input' : call.startsWith('Text') || call === 'SeparatorText' ? 'text' : 'button';
+    const args = match[2] ?? '';
+    if (ignored.has(call) || (!match[0].includes('ImGui::') && !match[0].includes('Custom::') && !/^(Begin|End|Button|Check|Slider|Input|Color|Text|Tab|Combo|Keybind|Menu|Selectable|Radio|Drag|Image|Plot|Tree|Collaps|Table)/.test(call))) continue;
     const sourceLine = content.slice(0, match.index ?? 0).split('\n').length;
-    add(kind, label, call, sourceLine);
+    if (call === 'SameLine') { cursor.sameLine = true; cursor.x += 176; continue; }
+    const setPos = call === 'SetCursorPos' ? args.match(/([\d.]+)\s*,\s*([\d.]+)/) : null;
+    if (setPos) { cursor.x = Number(setPos[1]); cursor.y = Number(setPos[2]); continue; }
+    if (call === 'SetCursorPosX') { cursor.x = Number(args.match(/[\d.]+/)?.[0] ?? cursor.x); continue; }
+    if (call === 'SetCursorPosY') { cursor.y = Number(args.match(/[\d.]+/)?.[0] ?? cursor.y); continue; }
+    if (call === 'End' || call === 'EndChild') { stack.pop(); continue; }
+    const kind = classify(call);
+    const item = add(kind, firstString(args), call, sourceLine);
+    if (kind === 'window' || kind === 'panel') stack.push(item.id);
   }
-  if (found.length === 0) return [];
-  const root = found.find((item) => item.kind === 'window');
-  if (root) { root.x = 24; root.y = 24; root.w = 820; root.h = 470; }
-  const panels = found.filter((item) => item.kind === 'panel');
-  panels.forEach((panel, index) => { panel.x = 212 + (index % 2) * 260; panel.y = 82 + Math.floor(index / 2) * 155; panel.w = 240; panel.h = 132; });
-  const tabNames = new Set(['Combat', 'Visuals', 'Local', 'Vehicles', 'World', 'Settings']);
-  const tabs = found.filter((item) => item.kind === 'button' && tabNames.has(item.label));
-  tabs.forEach((item, index) => { item.x = 48; item.y = 82 + index * 39; item.w = 132; item.h = 28; });
-  const rest = found.filter((item) => item !== root && !panels.includes(item) && !tabs.includes(item));
-  rest.forEach((item, index) => { item.x = 224 + (index % 4) * 128; item.y = 104 + Math.floor(index / 4) * 36; });
   return found;
 }
 
@@ -320,7 +345,7 @@ function renderFileTree() {
 
 function renderLayerTree() {
   return state.widgets.slice().reverse().map((widget) => `<button class="layer-row ${widget.id === state.selectedId ? 'is-active' : ''}" data-layer-id="${widget.id}" title="${esc(widget.label)}">
-    <span class="layer-icon layer-${widget.kind}">${icon(widget.kind === 'window' ? 'square' : widget.kind === 'panel' ? 'layout-panel-top' : widget.kind === 'text' ? 'type' : widget.kind === 'button' ? 'mouse-pointer-2' : widget.kind === 'checkbox' ? 'check-square-2' : widget.kind === 'slider' ? 'sliders-horizontal' : 'form-input', 13)}</span><span class="layer-label">${esc(widget.label)}</span><span class="layer-source">${widget.sourceLine ? `:${widget.sourceLine}` : ''}</span>${widget.visible ? '' : icon('eye-off', 12)}
+    <span class="layer-icon layer-${widget.kind}">${icon(widget.kind === 'window' ? 'square' : widget.kind === 'panel' ? 'layout-panel-top' : widget.kind === 'text' ? 'type' : widget.kind === 'button' ? 'mouse-pointer-2' : widget.kind === 'checkbox' ? 'check-square-2' : widget.kind === 'slider' ? 'sliders-horizontal' : widget.kind === 'custom' ? 'component' : 'form-input', 13)}</span><span class="layer-label">${esc(widget.label)}</span><span class="layer-source">${widget.sourceLine ? `:${widget.sourceLine}` : ''}</span>${widget.visible ? '' : icon('eye-off', 12)}
   </button>`).join('');
 }
 
@@ -352,8 +377,8 @@ function renderWidget(widget: Widget) {
       : widget.kind === 'button' ? `<span>${esc(widget.label)}</span>`
         : widget.kind === 'input' ? `<span class="placeholder">${esc(widget.label)}</span><span class="input-caret">⌕</span>`
           : widget.kind === 'checkbox' ? `<span class="check-box">✓</span><span>${esc(widget.label)}</span>`
-            : widget.kind === 'slider' ? `<span class="slider-label">${esc(widget.label)}</span><span class="slider-track"><span class="slider-fill"></span><span class="slider-thumb"></span></span>`
-              : `<span>${esc(widget.label)}</span>`;
+          : widget.kind === 'slider' ? `<span class="slider-label">${esc(widget.label)}</span><span class="slider-track"><span class="slider-fill"></span><span class="slider-thumb"></span></span>`
+            : `<span class="custom-mark">◇</span><span>${esc(widget.label)}</span>`;
   return `<div class="widget kind-${widget.kind} ${isTab ? 'is-tab' : ''} ${isActiveTab ? 'is-active-tab' : ''} ${isStatus ? 'is-status' : ''} ${selected ? 'is-selected' : ''}" data-widget-id="${widget.id}" style="${dim}" tabindex="0"><span class="widget-type">${labelForKind(widget.kind)}</span>${content}${selected ? '<span class="resize-handle" data-resize="true"></span>' : ''}</div>`;
 }
 
