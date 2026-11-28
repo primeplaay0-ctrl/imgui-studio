@@ -11,6 +11,14 @@ FetchContent_Declare(
 )
 FetchContent_Populate(imgui)
 
+FetchContent_Declare(
+  json
+  GIT_REPOSITORY https://github.com/nlohmann/json.git
+  GIT_TAG v3.11.3
+  GIT_SHALLOW TRUE
+)
+FetchContent_Populate(json)
+
 set(IMGUI_DIR ${imgui_SOURCE_DIR})
 add_executable(imgui-studio-preview WIN32
   src/main.cpp
@@ -23,7 +31,7 @@ add_executable(imgui-studio-preview WIN32
 )
 
 target_compile_features(imgui-studio-preview PRIVATE cxx_std_17)
-target_include_directories(imgui-studio-preview PRIVATE ${IMGUI_DIR} ${IMGUI_DIR}/backends)
+target_include_directories(imgui-studio-preview PRIVATE ${IMGUI_DIR} ${IMGUI_DIR}/backends ${json_SOURCE_DIR}/single_include)
 target_link_libraries(imgui-studio-preview PRIVATE d3d11 dxgi)
 target_compile_definitions(imgui-studio-preview PRIVATE UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN)
 

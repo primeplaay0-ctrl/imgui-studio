@@ -4,36 +4,84 @@
 #include <tchar.h>
 #include <cstring>
 #include <cstdint>
+#include <cstdlib>
+#include <fstream>
+#include <string>
+#include <vector>
+#include <unordered_map>
+#include <algorithm>
 
 #include "imgui.h"
 #include "imgui_impl_dx11.h"
 #include "imgui_impl_win32.h"
+#include "json.hpp"
 
 #pragma comment(lib, "d3d11.lib")
 #pragma comment(lib, "dxgi.lib")
 #pragma comment(lib, "shell32.lib")
 
+using json = nlohmann::json;
+
 static ID3D11Device* g_device = nullptr;
 static ID3D11DeviceContext* g_context = nullptr;
 static IDXGISwapChain* g_swap_chain = nullptr;
 static ID3D11RenderTargetView* g_render_target = nullptr;
+static std::wstring g_layout_path;
+static std::vector<json> g_widgets;
+static std::string g_project_name = "ImGui Studio";
+static std::unordered_map<std::string, bool> g_checks;
+static std::unordered_map<std::string, float> g_sliders;
+static std::unordered_map<std::string, std::string> g_inputs;
+static ULONGLONG g_layout_write_time = 0;
 
-static HWND ParseParentWindow() {
+static std::wstring ParseArgument(const wchar_t* prefix) {
     int argc = 0;
     LPWSTR* argv = CommandLineToArgvW(GetCommandLineW(), &argc);
-    HWND parent = nullptr;
+    std::wstring result;
     if (argv) {
+        const size_t prefix_length = wcslen(prefix);
         for (int i = 1; i < argc; ++i) {
-            const wchar_t prefix[] = L"--parent-hwnd=";
-            if (wcsncmp(argv[i], prefix, wcslen(prefix)) == 0) {
-                const auto value = wcstoull(argv[i] + wcslen(prefix), nullptr, 0);
-                parent = reinterpret_cast<HWND>(static_cast<uintptr_t>(value));
+            if (wcsncmp(argv[i], prefix, prefix_length) == 0) {
+                result = argv[i] + prefix_length;
                 break;
             }
         }
         LocalFree(argv);
     }
-    return parent;
+    return result;
+}
+
+static HWND ParseParentWindow() {
+    const std::wstring value = ParseArgument(L"--parent-hwnd=");
+    if (value.empty()) return nullptr;
+    return reinterpret_cast<HWND>(static_cast<uintptr_t>(wcstoull(value.c_str(), nullptr, 0)));
+}
+
+static ImVec4 ColorFromJson(const json& widget) {
+    const std::string hex = widget.value("color", "#68d979");
+    if (hex.size() != 7 || hex[0] != '#') return ImVec4(0.41f, 0.85f, 0.47f, 1.0f);
+    const auto channel = [&](size_t offset) { return static_cast<float>(std::strtol(hex.substr(offset, 2).c_str(), nullptr, 16)) / 255.0f; };
+    return ImVec4(channel(1), channel(3), channel(5), 1.0f);
+}
+
+static void LoadLayout() {
+    if (g_layout_path.empty()) return;
+    WIN32_FILE_ATTRIBUTE_DATA attributes{};
+    if (!GetFileAttributesExW(g_layout_path.c_str(), GetFileExInfoStandard, &attributes)) return;
+    const ULARGE_INTEGER stamp{ attributes.ftLastWriteTime.dwLowDateTime, attributes.ftLastWriteTime.dwHighDateTime };
+    if (stamp.QuadPart == g_layout_write_time) return;
+    std::ifstream file(g_layout_path);
+    if (!file) return;
+    try {
+        json document;
+        file >> document;
+        if (!document.contains("widgets") || !document["widgets"].is_array()) return;
+        g_widgets = document["widgets"].get<std::vector<json>>();
+        g_project_name = document.value("project", "ImGui Studio");
+        g_layout_write_time = stamp.QuadPart;
+    } catch (...) {
+        // Keep the last valid layout if a write is still in progress.
+    }
 }
 
 static void CreateRenderTarget() {
@@ -68,8 +116,7 @@ static bool CreateDeviceD3D(HWND hwnd) {
 
     D3D_FEATURE_LEVEL levels[] = { D3D_FEATURE_LEVEL_11_0, D3D_FEATURE_LEVEL_10_0 };
     D3D_FEATURE_LEVEL level{};
-    const HRESULT result = D3D11CreateDeviceAndSwapChain(
-        nullptr, D3D_DRIVER_TYPE_HARDWARE, nullptr, 0, levels, 2,
+    const HRESULT result = D3D11CreateDeviceAndSwapChain(nullptr, D3D_DRIVER_TYPE_HARDWARE, nullptr, 0, levels, 2,
         D3D11_SDK_VERSION, &desc, &g_swap_chain, &g_device, &level, &g_context);
     if (FAILED(result)) return false;
     CreateRenderTarget();
@@ -90,50 +137,80 @@ static LRESULT WINAPI WndProc(HWND hwnd, UINT msg, WPARAM w_param, LPARAM l_para
     return DefWindowProc(hwnd, msg, w_param, l_param);
 }
 
-static void DrawOverlayPreview() {
-    static int selected_tab = 1;
-    static bool enabled = true;
-    static bool stream_proof = false;
-    static float opacity = 0.72f;
-    static float accent[4] = { 0.18f, 0.85f, 0.42f, 1.0f };
+static ImVec2 SizeOf(const json& widget, ImVec2 fallback) {
+    return ImVec2(std::max(20.0f, widget.value("w", fallback.x)), std::max(16.0f, widget.value("h", fallback.y)));
+}
 
-    ImGui::SetNextWindowSize(ImVec2(900, 560), ImGuiCond_FirstUseEver);
-    ImGui::SetNextWindowPos(ImVec2(80, 60), ImGuiCond_FirstUseEver);
-    ImGui::Begin("Td7 - External", nullptr, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoResize);
+static void DrawImportedWidget(const json& widget) {
+    if (!widget.value("visible", true)) return;
+    const std::string id = widget.value("id", "widget");
+    const std::string kind = widget.value("kind", "text");
+    const std::string label = widget.value("label", "");
+    const std::string source_call = widget.value("sourceCall", "");
+    const ImVec2 position(widget.value("x", 0.0f), widget.value("y", 0.0f));
+    const ImVec2 size = SizeOf(widget, ImVec2(160.0f, 30.0f));
+    const ImVec4 color = ColorFromJson(widget);
 
-    ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(0.035f, 0.043f, 0.050f, 1.0f));
-    ImGui::BeginChild("Sidebar", ImVec2(160, 0), true);
-    ImGui::TextColored(ImVec4(accent[0], accent[1], accent[2], 1), "TD7");
-    ImGui::Separator();
-    const char* tabs[] = { "Combat", "Visuals", "Local", "Vehicles", "World", "Settings" };
-    for (int i = 0; i < 6; ++i) {
-        if (ImGui::Selectable(tabs[i], selected_tab == i, 0, ImVec2(-1, 34))) selected_tab = i;
+    ImGui::SetCursorPos(position);
+    ImGui::PushID(id.c_str());
+    if (kind == "panel") {
+        ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(0.035f, 0.045f, 0.055f, 0.92f));
+        ImGui::BeginChild("##panel", size, true, ImGuiWindowFlags_NoScrollbar);
+        ImGui::EndChild();
+        ImGui::PopStyleColor();
+    } else if (kind == "window") {
+        ImGui::TextColored(color, "%s", label.c_str());
+    } else if (kind == "text") {
+        ImGui::TextColored(color, "%s", label.c_str());
+    } else if (kind == "checkbox") {
+        bool& value = g_checks[id];
+        ImGui::Checkbox(label.c_str(), &value);
+    } else if (kind == "slider") {
+        float& value = g_sliders[id];
+        if (g_sliders.find(id) == g_sliders.end()) value = 0.5f;
+        ImGui::SliderFloat(label.c_str(), &value, 0.0f, 1.0f, "%.2f");
+    } else if (kind == "input") {
+        std::string& value = g_inputs[id];
+        if (value.empty()) value = label;
+        char buffer[256]{};
+        strncpy_s(buffer, value.c_str(), sizeof(buffer) - 1);
+        if (ImGui::InputText(label.c_str(), buffer, sizeof(buffer))) value = buffer;
+    } else if (source_call == "Tab" || source_call == "Selectable") {
+        static std::string active_tab;
+        const bool active = active_tab == id;
+        if (ImGui::Selectable(label.c_str(), active, 0, size)) active_tab = id;
+    } else {
+        ImGui::Button(label.c_str(), size);
     }
-    ImGui::EndChild();
-    ImGui::SameLine();
+    ImGui::PopID();
+}
 
-    ImGui::BeginChild("Content", ImVec2(0, 0), true);
-    ImGui::TextColored(ImVec4(accent[0], accent[1], accent[2], 1), "%s", tabs[selected_tab]);
-    ImGui::Separator();
-    ImGui::BeginChild("Controls", ImVec2(0, 0), false);
-    ImGui::Checkbox("Enabled", &enabled);
-    ImGui::Checkbox("Stream proof", &stream_proof);
-    ImGui::SliderFloat("Opacity", &opacity, 0.10f, 1.0f, "%.2f");
-    ImGui::ColorEdit4("Accent", accent, ImGuiColorEditFlags_AlphaBar);
-    ImGui::Spacing();
-    ImGui::TextDisabled("Native DirectX 11 preview");
-    ImGui::TextWrapped("This preview renders only the visual layout. It does not inject into, hook, or access another process.");
-    ImGui::EndChild();
-    ImGui::EndChild();
+static void DrawOverlayPreview() {
+    LoadLayout();
+    json root;
+    for (const auto& widget : g_widgets) if (widget.value("kind", "") == "window") { root = widget; break; }
+    const std::string title = root.is_object() ? root.value("label", g_project_name) : g_project_name;
+    const ImVec2 window_size = root.is_object() ? SizeOf(root, ImVec2(900.0f, 560.0f)) : ImVec2(900.0f, 560.0f);
+
+    ImGui::SetNextWindowSize(window_size, ImGuiCond_FirstUseEver);
+    ImGui::SetNextWindowPos(ImVec2(40, 30), ImGuiCond_FirstUseEver);
+    ImGui::Begin((title + "###imported-imgui-layout").c_str(), nullptr, ImGuiWindowFlags_NoCollapse);
+    if (g_widgets.empty()) {
+        ImGui::TextColored(ImVec4(0.41f, 0.85f, 0.47f, 1.0f), "Aguardando layout importado...");
+        ImGui::TextWrapped("Importe um ZIP ou uma pasta no editor. O preview nativo renderiza somente componentes detectados com seguranca; ele nao executa o codigo importado.");
+    } else {
+        for (const auto& widget : g_widgets) DrawImportedWidget(widget);
+    }
     ImGui::End();
 }
 
 int APIENTRY WinMain(HINSTANCE instance, HINSTANCE, LPSTR, int) {
+    g_layout_path = ParseArgument(L"--layout=");
     WNDCLASSEXW wc{ sizeof(WNDCLASSEXW), CS_CLASSDC, WndProc, 0, 0, instance, nullptr, nullptr, nullptr, nullptr, L"ImGuiStudioNativePreview", nullptr };
     RegisterClassExW(&wc);
     const HWND parent = ParseParentWindow();
     const DWORD windowStyle = parent ? (WS_CHILD | WS_VISIBLE | WS_CLIPSIBLINGS | WS_CLIPCHILDREN) : WS_OVERLAPPEDWINDOW;
-    HWND hwnd = CreateWindowW(wc.lpszClassName, L"ImGui Studio — Native Preview", windowStyle, parent ? 270 : 100, parent ? 92 : 100, parent ? 900 : 1180, parent ? 700 : 760, parent, nullptr, wc.hInstance, nullptr);
+    HWND hwnd = CreateWindowW(wc.lpszClassName, L"ImGui Studio — Native Preview", windowStyle, parent ? 270 : 100, parent ? 92 : 100, parent ? 900 : 700, parent ? 700 : 600, parent, nullptr, wc.hInstance, nullptr);
     if (!hwnd) { UnregisterClassW(wc.lpszClassName, wc.hInstance); return 1; }
     if (!CreateDeviceD3D(hwnd)) { CleanupDeviceD3D(); UnregisterClassW(wc.lpszClassName, wc.hInstance); return 1; }
     ShowWindow(hwnd, SW_SHOWDEFAULT);

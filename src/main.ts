@@ -47,6 +47,12 @@ type AppState = {
   leftView: 'files' | 'layers';
 };
 
+declare global {
+  interface Window {
+    imguiStudioDesktop?: { saveLayout: (layout: unknown) => Promise<boolean> };
+  }
+}
+
 const colors: Record<WidgetKind, string> = {
   window: '#7c5cff',
   panel: '#2f9fdb',
@@ -98,6 +104,8 @@ const state: AppState = {
 };
 
 const app = document.querySelector<HTMLDivElement>('#app')!;
+let nativeSyncTimer: number | undefined;
+let lastNativeLayout = '';
 const zipInput = document.createElement('input');
 zipInput.type = 'file';
 zipInput.accept = '.zip,application/zip';
@@ -114,6 +122,17 @@ const icon = (name: string, size = 16) => `<i data-lucide="${name}" width="${siz
 const formatBytes = (bytes: number) => bytes > 1024 * 1024 ? `${(bytes / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`;
 const labelForKind = (kind: WidgetKind) => ({ window: 'Window', panel: 'Child panel', button: 'Button', text: 'Text', input: 'Input', checkbox: 'Checkbox', slider: 'Slider' }[kind]);
 const fileIcon = (file: ProjectFile) => file.kind === 'folder' ? 'folder' : file.kind === 'source' ? 'file-code-2' : file.kind === 'header' ? 'file-cog' : file.kind === 'asset' ? 'image' : 'file-text';
+
+function syncNativeLayout() {
+  if (!window.imguiStudioDesktop) return;
+  const layout = JSON.stringify({ project: state.projectName, widgets: state.widgets, updatedAt: new Date().toISOString() });
+  if (layout === lastNativeLayout) return;
+  lastNativeLayout = layout;
+  window.clearTimeout(nativeSyncTimer);
+  nativeSyncTimer = window.setTimeout(() => {
+    window.imguiStudioDesktop?.saveLayout(JSON.parse(layout)).catch(() => {});
+  }, 180);
+}
 
 function snapshot() {
   return structuredClone(state.widgets);
@@ -365,6 +384,7 @@ function render() {
   </div>`;
   createIcons({ icons });
   bindEvents();
+  syncNativeLayout();
 }
 
 function updateSelectedProperty(input: HTMLInputElement) {

@@ -1,6 +1,6 @@
 {
   "name": "imgui-studio-desktop",
-  "version": "0.2.4",
+  "version": "0.2.5",
   "private": true,
   "description": "Desktop shell for ImGui Studio",
   "main": "main.cjs",
@@ -19,7 +19,7 @@
     "appId": "com.imguistudio.desktop",
     "productName": "ImGui Studio",
     "directories": { "output": "release" },
-    "files": ["main.cjs", "editor-dist/**/*"],
+    "files": ["main.cjs", "preload.cjs", "editor-dist/**/*"],
     "extraResources": [{ "from": "native-preview-preview.exe", "to": "imgui-studio-preview.exe" }],
     "win": { "target": "nsis", "artifactName": "ImGui-Studio-Setup-${version}.${ext}" },
     "nsis": { "oneClick": false, "allowToChangeInstallationDirectory": true, "createDesktopShortcut": true },
