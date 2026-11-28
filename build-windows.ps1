@@ -8,19 +8,6 @@ function Require-Command([string]$name, [string]$hint) {
   }
 }
 
-function Ensure-Pnpm {
-  if (Get-Command "pnpm" -ErrorAction SilentlyContinue) { return }
-  Write-Host "pnpm não foi encontrado. Node.js/npm serão usados para instalá-lo automaticamente..." -ForegroundColor Yellow
-  Require-Command "node" "Instale o Node.js LTS em https://nodejs.org/ e abra um novo terminal"
-  Require-Command "npm" "O npm não foi encontrado no PATH. Reinstale o Node.js LTS e abra um novo terminal"
-  npm install --global pnpm@9
-  if ($LASTEXITCODE -ne 0) { throw "Não foi possível instalar pnpm usando npm" }
-  $env:Path = [System.Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' + [System.Environment]::GetEnvironmentVariable('Path', 'User')
-  if (-not (Get-Command "pnpm" -ErrorAction SilentlyContinue)) {
-    throw "pnpm foi instalado, mas ainda não está no PATH. Feche e abra o terminal novamente e execute build-windows.bat"
-  }
-}
-
 try {
   Write-Host "=== ImGui Studio Windows Builder ===" -ForegroundColor Cyan
   Write-Host "Pasta: $projectRoot"
@@ -28,17 +15,16 @@ try {
 
   Require-Command "node" "Instale o Node.js LTS em https://nodejs.org/ e abra um novo terminal"
   Require-Command "npm" "O npm não foi encontrado no PATH. Reinstale o Node.js LTS e abra um novo terminal"
-  Ensure-Pnpm
   Require-Command "cmake" "Instale o CMake e marque 'Add CMake to PATH' no instalador"
   Require-Command "git" "Instale o Git for Windows"
 
-  Write-Host "[1/7] Instalando dependências do editor..." -ForegroundColor Yellow
-  pnpm install --frozen-lockfile
-  if ($LASTEXITCODE -ne 0) { throw "pnpm install falhou com código $LASTEXITCODE" }
+  Write-Host "[1/7] Instalando dependências do editor com npm..." -ForegroundColor Yellow
+  npm install
+  if ($LASTEXITCODE -ne 0) { throw "npm install falhou com código $LASTEXITCODE" }
 
   Write-Host "[2/7] Gerando o editor web..." -ForegroundColor Yellow
-  pnpm run build
-  if ($LASTEXITCODE -ne 0) { throw "pnpm run build falhou com código $LASTEXITCODE" }
+  npm run build
+  if ($LASTEXITCODE -ne 0) { throw "npm run build falhou com código $LASTEXITCODE" }
 
   Write-Host "[3/7] Configurando o preview DirectX 11..." -ForegroundColor Yellow
   cmake -S native-preview -B native-preview/build -G "Visual Studio 17 2022" -A x64
@@ -57,13 +43,13 @@ try {
   Copy-Item (Join-Path $projectRoot "dist\*") (Join-Path $shell "editor-dist") -Recurse -Force
   Copy-Item $preview (Join-Path $shell "native-preview-preview.exe") -Force
 
-  Write-Host "[6/7] Instalando dependências do shell desktop..." -ForegroundColor Yellow
+  Write-Host "[6/7] Instalando dependências do shell desktop com npm..." -ForegroundColor Yellow
   Push-Location $shell
-  pnpm install
-  if ($LASTEXITCODE -ne 0) { throw "Instalação do shell Electron falhou com código $LASTEXITCODE" }
+  npm install
+  if ($LASTEXITCODE -ne 0) { throw "npm install do shell Electron falhou com código $LASTEXITCODE" }
 
   Write-Host "[7/7] Criando o instalador NSIS..." -ForegroundColor Yellow
-  pnpm run dist
+  npm run dist
   if ($LASTEXITCODE -ne 0) { throw "electron-builder falhou com código $LASTEXITCODE" }
   Pop-Location
 
