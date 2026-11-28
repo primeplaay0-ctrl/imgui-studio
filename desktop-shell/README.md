@@ -2,13 +2,15 @@
 
 O shell desktop empacota o editor visual em Electron e inicia o preview nativo DirectX 11 quando o executável estiver presente.
 
+Depois de instalado, o editor tenta carregar automaticamente a versão publicada mais recente pela internet. Assim, atualizações da interface, importação e exportação podem ser publicadas sem recompilar o instalador. Se estiver sem internet, ele usa a cópia local incluída no instalador. O preview nativo DirectX só precisa de uma nova compilação quando o código C++ nativo mudar.
+
 Na máquina Windows, a forma recomendada é abrir o PowerShell na raiz do projeto e executar:
 
 ```powershell
 .\build-windows.bat
 ```
 
-O arquivo `.bat` mantém a janela aberta e mostra o erro caso alguma dependência esteja faltando. Também é possível executar `.uild-windows.ps1` diretamente no PowerShell.
+O arquivo `.bat` mantém a janela aberta e mostra o erro caso alguma dependência esteja faltando. Também é possível executar `.\build-windows.ps1` diretamente no PowerShell.
 
 O instalador será criado em `desktop-shell/release/ImGui-Studio-Setup-0.1.0.exe`.
 

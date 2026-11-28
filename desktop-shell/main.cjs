@@ -4,6 +4,7 @@ const fs = require('node:fs');
 const { spawn } = require('node:child_process');
 
 let previewProcess;
+const REMOTE_EDITOR_URL = process.env.IMGUI_STUDIO_EDITOR_URL || 'https://imguistudio-bbvz3mgp.manus.space/';
 
 function startNativePreview() {
   const executable = app.isPackaged
@@ -25,7 +26,18 @@ function createWindow() {
   });
   const packagedEditor = path.join(__dirname, 'editor-dist', 'index.html');
   const developmentEditor = path.join(__dirname, '..', 'dist', 'index.html');
-  window.loadFile(fs.existsSync(packagedEditor) ? packagedEditor : developmentEditor);
+  const localEditor = fs.existsSync(packagedEditor) ? packagedEditor : developmentEditor;
+  if (!app.isPackaged) {
+    window.loadFile(localEditor);
+  } else {
+    let usedOfflineFallback = false;
+    window.webContents.on('did-fail-load', () => {
+      if (usedOfflineFallback) return;
+      usedOfflineFallback = true;
+      window.loadFile(localEditor);
+    });
+    window.loadURL(`${REMOTE_EDITOR_URL}?desktop=1`);
+  }
   startNativePreview();
 }
 

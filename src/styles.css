@@ -29,7 +29,7 @@ button { color: inherit; }
 button:focus-visible, input:focus-visible { outline: 2px solid rgba(124, 92, 255, .75); outline-offset: 2px; }
 
 .app-shell { min-height: 100vh; display: flex; flex-direction: column; overflow: hidden; }
-.topbar { height: 68px; display: flex; align-items: center; justify-content: space-between; padding: 0 24px 0 20px; border-bottom: 1px solid var(--line); background: rgba(13, 17, 22, .92); backdrop-filter: blur(18px); position: relative; z-index: 5; }
+.topbar { height: 68px; display: flex; align-items: center; justify-content: space-between; padding: 0 24px 0 20px; border-bottom: 1px solid rgba(124, 92, 255, .18); background: linear-gradient(90deg, rgba(13, 17, 22, .98), rgba(20, 19, 31, .96), rgba(13, 17, 22, .98)); box-shadow: 0 8px 30px rgba(0, 0, 0, .18); backdrop-filter: blur(18px); position: relative; z-index: 5; }
 .brand, .topbar-actions, .topbar-center, .canvas-tools, .breadcrumb, .project-path, .ghost-button, .primary-button, .tool-button, .compile-status, .storage-note, .property-footer, .type-badge, .color-field, .toggle-row { display: flex; align-items: center; }
 .brand { gap: 11px; min-width: 270px; }
 .brand-mark { width: 34px; height: 34px; display: grid; place-items: center; border-radius: 9px; color: white; background: linear-gradient(135deg, #896cff, #5b42db); box-shadow: 0 6px 20px rgba(105, 78, 240, .28); }
@@ -51,6 +51,8 @@ button:focus-visible, input:focus-visible { outline: 2px solid rgba(124, 92, 255
 .ghost-button, .primary-button { height: 32px; gap: 8px; padding: 0 12px; border-radius: 7px; font-size: 11px; font-weight: 700; }
 .ghost-button { border: 1px solid var(--line); background: #12171d; color: #b6c1cd; }
 .ghost-button:hover { border-color: #3a4552; color: white; }
+.import-desktop-button { border-color: rgba(124, 92, 255, .34); background: rgba(124, 92, 255, .09); color: #cfc7ff; white-space: nowrap; }
+.import-desktop-button:hover { border-color: rgba(154, 130, 255, .78); background: rgba(124, 92, 255, .18); color: white; transform: translateY(-1px); }
 .primary-button { border: 1px solid #8c73ff; background: linear-gradient(135deg, #866cff, #674ce3); color: white; box-shadow: 0 5px 16px rgba(112, 84, 229, .18); }
 .primary-button:hover { transform: translateY(-1px); box-shadow: 0 8px 22px rgba(112, 84, 229, .3); }
 
