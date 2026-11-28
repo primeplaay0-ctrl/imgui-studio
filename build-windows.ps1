@@ -1,11 +1,20 @@
 $ErrorActionPreference = 'Stop'
 $projectRoot = Split-Path -Parent $MyInvocation.MyCommand.Path
 Set-Location $projectRoot
+[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new()
 
 function Require-Command([string]$name, [string]$hint) {
   if (-not (Get-Command $name -ErrorAction SilentlyContinue)) {
     throw "Comando '$name' não encontrado. $hint"
   }
+}
+
+function Get-VisualStudioGenerator {
+  $help = (cmake --help | Out-String)
+  foreach ($candidate in @('Visual Studio 18 2026', 'Visual Studio 17 2022', 'Visual Studio 16 2019')) {
+    if ($help -match [regex]::Escape($candidate)) { return $candidate }
+  }
+  throw "Nenhum gerador Visual Studio compatível foi encontrado no CMake. Atualize o CMake para reconhecer o Visual Studio instalado.`n$help"
 }
 
 try {
@@ -27,8 +36,10 @@ try {
   if ($LASTEXITCODE -ne 0) { throw "npm run build falhou com código $LASTEXITCODE" }
 
   Write-Host "[3/7] Configurando o preview DirectX 11..." -ForegroundColor Yellow
-  cmake -S native-preview -B native-preview/build -G "Visual Studio 17 2022" -A x64
-  if ($LASTEXITCODE -ne 0) { throw "CMake não encontrou o Visual Studio 2022 ou o Windows SDK" }
+  $generator = Get-VisualStudioGenerator
+  Write-Host "Gerador detectado: $generator" -ForegroundColor Cyan
+  cmake -S native-preview -B native-preview/build -G $generator -A x64
+  if ($LASTEXITCODE -ne 0) { throw "CMake não conseguiu configurar o Visual Studio detectado ou o Windows SDK" }
 
   Write-Host "[4/7] Compilando o preview nativo..." -ForegroundColor Yellow
   cmake --build native-preview/build --config Release
